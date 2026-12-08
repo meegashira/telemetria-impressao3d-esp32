@@ -1,0 +1,22 @@
+# Datasource de ESCRITA, só para os formulários de registro (dashboard
+# "Registrar eventos"): usuário eventos_writer, que grava apenas em
+# print_events e ventilation_events (db/migrations/006_eventos_writer.sh).
+# Os gráficos continuam no datasource TimescaleDB, somente leitura.
+apiVersion: 1
+
+datasources:
+  - name: Eventos (escrita)
+    uid: eventos
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${PG_HOST}:5432
+    user: eventos_writer
+    isDefault: false
+    editable: false
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: ${PG_SSLMODE}
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: ${EVENTOS_DB_PASSWORD}

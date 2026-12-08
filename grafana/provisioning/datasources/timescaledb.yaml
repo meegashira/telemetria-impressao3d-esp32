@@ -1,0 +1,23 @@
+# Datasource do Grafana: o banco TimescaleDB, com o usuário somente leitura.
+# As variáveis ${...} vêm do ambiente do contêiner (docker-compose.yml / .env).
+# PG_HOST e PG_SSLMODE: "db"/disable no PC; o servidor do Azure/require na nuvem.
+apiVersion: 1
+
+datasources:
+  - name: TimescaleDB
+    uid: timescaledb
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: ${PG_HOST}:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: ${POSTGRES_DB}
+      sslmode: ${PG_SSLMODE}
+      postgresVersion: 1600
+      timescaledb: true
+      # Intervalo mínimo dos agrupamentos: o nó publica a cada 10 s.
+      timeInterval: 10s
+    secureJsonData:
+      password: ${GRAFANA_DB_PASSWORD}

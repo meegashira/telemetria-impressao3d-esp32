@@ -1,0 +1,181 @@
+{
+  "uid": "guia-telemetria",
+  "title": "Guia de leitura - parâmetros esperados",
+  "tags": [
+    "telemetria"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "description": "Valores esperados de cada painel do dashboard de telemetria e as referências usadas.",
+  "links": [
+    {
+      "title": "Telemetria (nó sensor)",
+      "type": "link",
+      "url": "/d/telemetria",
+      "icon": "dashboard",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "Voltar ao dashboard"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "text",
+      "title": "Como usar este guia",
+      "id": 1,
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Valores esperados de cada painel do dashboard **Telemetria (nó sensor)** e o que fazer quando saem da faixa.\nAs leituras são **instantâneas** (uma a cada 10 s); os limites oficiais citados abaixo se referem a\n**médias** (24 h, 30 min etc.), então servem de referência e alerta, não de laudo. Os mesmos textos\naparecem resumidos no ícone **(i)** de cada painel.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "Partículas (PMS5003ST)",
+      "id": 2,
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Grandeza | Esperado (ambiente interno, sem impressão) | Atenção | Referência |\n|---|---|---|---|\n| **PM2,5** | 0 a 15 µg/m³ | acima de 15 µg/m³ por períodos longos; picos durante a impressão são esperados. Alerta: média de 5 min acima de **35 µg/m³** | IQAr (CONAMA 506/2024): até 15 µg/m³ = Boa (média de 24 h); OMS (2021): 15 µg/m³ (24 h); alerta: padrão de 24 h da EPA (35 µg/m³), usado como referência de curto prazo |\n| **PM10** | 0 a 45 µg/m³ | acima de 45 µg/m³ | IQAr: até 45 µg/m³ = Boa (24 h); OMS (2021): 45 µg/m³ (24 h) |\n| **PM1,0** | menor ou igual ao PM2,5 | — | sem limite oficial; indica partículas mais finas |\n| **Número de partículas > 0,3 µm** | de alguns a algumas dezenas por cm³ | sobe primeiro quando a impressão começa | contagem (número, não massa), sem limite oficial |\n\n**Sem leitura / falhas nas linhas:** se o PMS5003ST fica 30 s sem mandar um quadro válido (falha de\ncomunicação, sensor sem alimentação), o nó publica os campos dele (PM, contagem, HCHO, temperatura, umidade e IQAr) como\nvazios, em vez de repetir a última leitura. Os cards mostram \"Sem leitura\" e as linhas ficam sem dado; o VOC\ne a conexão continuam normais. Confira a fiação do PMS.\n\nA ordem esperada é **PM1,0 ≤ PM2,5 ≤ PM10**. O sensor mede a partir de 0,3 µm: **não conta partículas\nultrafinas** (< 0,1 µm), que são boa parte da emissão de uma impressora FDM. O PM serve como *proxy*.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "IQAr (indicativo)",
+      "id": 3,
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 16
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Índice | Classe | MP2,5 (µg/m³, 24 h) | MP10 (µg/m³, 24 h) |\n|---|---|---|---|\n| 0 – 40 | N1 – Boa | 0 – 15 | 0 – 45 |\n| 41 – 80 | N2 – Moderada | 16 – 50 | 46 – 100 |\n| 81 – 120 | N3 – Ruim | 51 – 75 | 101 – 150 |\n| 121 – 200 | N4 – Muito Ruim | 76 – 125 | 151 – 250 |\n| 201 – 400 | N5 – Péssima | 126 – 300 | 251 – 600 |\n\nResolução CONAMA nº 506/2024, faixas da orientação técnica do MMA (jan/2025). O índice é o **maior** entre\nMP2,5 e MP10. O firmware calcula sobre a leitura **instantânea**, então o valor é **só indicativo**: o\noficial usa médias de 24 h. Esperado no dia a dia: **N1 – Boa**.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "Gases",
+      "id": 4,
+      "gridPos": {
+        "h": 13,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Grandeza | Esperado | Atenção | Referência |\n|---|---|---|---|\n| **Formaldeído (HCHO)** | 0 a 0,02 mg/m³ (a resolução é 0,01) | acima de **0,1 mg/m³** (linha laranja) | OMS (2010): 0,1 mg/m³, média de 30 min |\n| | | **2,3 mg/m³** (linha vermelha): valor teto | NR-15, Anexo 11: não pode ser excedido em nenhum momento da jornada |\n| **Índice de VOC** | perto de **100** | bem acima de 100 por muito tempo (ex.: > 200) | Sensirion: 100 = média das últimas horas; 1 a 500 |\n| **Índice de NOx** | perto de **1** | acima de ~20 | Sensirion: 1 = ar limpo; 1 a 500; sobe com combustão |\n\n- **HCHO:** a faixa de medição confiável do PMS5003ST vai só até ~1 mg/m³; a comparação com 2,3 mg/m³ é\n  teórica. A sonda eletroquímica também reage a outros gases (álcool, por exemplo).\n- **VOC e NOx são índices relativos, não concentrações.** O VOC compara com a média recente do próprio\n  ambiente: um ambiente sempre poluído também tende a 100. Não identifica compostos (ex.: estireno do ABS).\n- Depois de cada **reinício do ESP32**, os índices reaprendem a referência: as primeiras horas (VOC) e\n  ainda mais tempo (NOx) não são confiáveis. O `null` no início é normal.\n- Para conferir se um pico de VOC é gás de verdade ou efeito do algoritmo, abra a linha recolhida\n  **Diagnóstico do sensor**, no fim do dashboard: o `sraw_voc` (sinal bruto, que **cai** com mais VOC) não se\n  adapta ao ambiente, e o \"Tempo ligado\" mostra há quanto tempo o ESP32 está ligado.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "Ambiente",
+      "id": 5,
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 38
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Grandeza | Esperado | Referência |\n|---|---|---|\n| **Temperatura** | 20 a 26 °C | ANVISA RE nº 9/2003 (ar interior climatizado): 23 a 26 °C no verão, 20 a 22 °C no inverno |\n| **Umidade relativa** | 40 a 65 % | ANVISA RE nº 9/2003: 40 a 65 % no verão, 35 a 65 % no inverno |\n\nMedidas pelo sensor interno do PMS5003ST e usadas para compensar o SGP41. Servem de contexto: a impressora\naquece o ambiente próximo, e a ventilação costuma baixar a temperatura e mudar a umidade. O eixo da\ntemperatura mostra pelo menos 3 °C, para variações de 0,1 °C (resolução do sensor) não parecerem saltos.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "Conexão",
+      "id": 6,
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "| Painel | Esperado | Atenção |\n|---|---|---|\n| **Conexão** | Online | Offline: o broker perdeu o nó (LWT) — energia, Wi-Fi ou reinício |\n| **Última leitura há** | menos de 30 s (verde) | 30 a 120 s (laranja): leituras faltando; acima de 120 s (vermelho): nó parado |\n| **Recebimento** | 98 % ou mais (verde) | 90 a 98 % (laranja); abaixo de 90 % (vermelho) |\n| **Disponibilidade** | faixa toda \"OK\" | trechos \"Parcial\" (< 90 % das leituras) ou \"Sem dados\" |\n| **Mensagens no período** | bruto = 100 %; deadband e SDT bem abaixo | sem meta ainda: os parâmetros estão em calibração |\n| **Sinal Wi-Fi (RSSI)** | -50 a -67 dBm (bom) | -67 a -80 dBm (razoável); abaixo de -80 dBm: quedas prováveis |\n\nRSSI: mais perto de zero é melhor; cada 10 dB a menos é um décimo da potência. Se o Recebimento cair com\nRSSI bom, a causa não é o rádio: veja o broker e o serviço de ingestão na máquina virtual, ou um reinício do ESP32\n(`uptime_s` volta a zero). Recebimento, Disponibilidade e Última leitura usam sempre o **fluxo bruto** do nó,\nmesmo com os modos de borda selecionados.",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    },
+    {
+      "type": "text",
+      "title": "Nós, modos de envio e eventos",
+      "id": 7,
+      "gridPos": {
+        "h": 16,
+        "w": 24,
+        "x": 0,
+        "y": 55
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Seletores no topo:** **Nó** (`esp32-XXXXXX`, o ESP32) e **Modo de envio**. O mesmo nó publica três fluxos\nsobre as mesmas amostras de 10 s:\n\n| Modo de envio | O que envia | Esperado |\n|---|---|---|\n| `bruto` | todas as amostras (envio periódico bruto) | uma mensagem a cada 10 s |\n| `deadband` | só quando o valor filtrado se afasta do último enviado (ou heartbeat de 10 min) | poucas mensagens em ar estável; mais durante a impressão |\n| `sdt` | só quando a tendência muda (Swinging Door), com a amostra anterior | idem; uma amostra (10 s) atrasado |\n\nNos modos de borda, a linha fica com degraus ou retas longas: **é o esperado**, porque o receptor só sabe o\nque foi enviado. Os limiares são **provisórios**.\n\n**Faixas no tempo** (botões no topo do dashboard): **amarelo = impressão**, **azul = ventilação** (janela\naberta), **vermelho = alerta do backend** (HCHO, PM2,5, PMS sem leitura, nó offline; enviado por e-mail\nquando o envio está ligado) e **linha tracejada roxa = reinício do ESP32** (gravação de firmware, falta de energia; depois dele o\níndice de VOC reaprende por horas). Registre pelo dashboard **Registrar eventos** (link no topo) ou pelos scripts `tools/impressao.sh` e\n`tools/ventilacao.sh`. Picos de PM e VOC dentro das faixas amarelas são o\nque o sistema deve detectar; quedas rápidas dentro das azuis são diluição, não fim da emissão. A linha\n**Eventos**, no fim do dashboard, lista as impressões (com os picos de PM2,5, HCHO e VOC de cada uma e os\nminutos com janela aberta) e as ventilações do período escolhido. A tabela **\"Impressões: efeito nos\nsensores\"** diz se a impressão apareceu nos dados mesmo com o índice de VOC instável: Δ é o pico (média de 5\nmin) menos a média dos 30 min anteriores, z é Δ dividido pela oscilação normal, e cada sinal tem um limiar\nmedido em períodos sem impressão. **Forte** = 2 ou mais sinais acima do limiar; **fraco** = 1. Valores\nprovisórios; a análise completa é feita depois, sobre o fluxo bruto (pasta `analise/`).",
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        }
+      }
+    }
+  ]
+}

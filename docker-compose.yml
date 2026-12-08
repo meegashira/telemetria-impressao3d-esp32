@@ -1,0 +1,129 @@
+# Ambiente local do sistema de telemetria: broker MQTT, banco e backend.
+#
+#   cp .env.example .env    # e preencha as senhas
+#   docker compose up -d --build
+#
+# Ver README.md ("Ambiente local") para testar com o ESP32.
+#
+# Contêineres, imagem do backend, volumes e rede têm nomes fixos (sem o
+# prefixo do projeto que o Compose acrescentaria).
+
+name: telemetria
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: mosquitto
+    entrypoint: ["/bin/sh", "/mosquitto/scripts/entrypoint.sh"]
+    environment:
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:?defina no .env}
+      MQTT_DEVICE_USER: ${MQTT_DEVICE_USER:?defina no .env}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:?defina no .env}
+      MQTT_BACKEND_USER: ${MQTT_BACKEND_USER:?defina no .env}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:?defina no .env}
+    volumes:
+      - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mqtt/entrypoint.sh:/mosquitto/scripts/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    ports:
+      - "1883:1883"   # aberta para a rede: o ESP32 conecta aqui
+    restart: unless-stopped
+
+  db:
+    image: timescale/timescaledb:2.17.2-pg16
+    container_name: db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?defina no .env}
+      POSTGRES_USER: ${POSTGRES_USER:?defina no .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina no .env}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:?defina no .env}   # usado por 002_grafana_reader.sh
+      EVENTOS_DB_PASSWORD: ${EVENTOS_DB_PASSWORD:?defina no .env}   # usado por 006_eventos_writer.sh
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      # Executado só na primeira inicialização (volume vazio).
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"   # só para o próprio PC (psql, Grafana)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: backend:0.1.0   # mesma versão do backend/pyproject.toml
+    container_name: backend
+    # Roda com o mesmo usuário do PC, para poder escrever em ./logs e para os
+    # arquivos de log ficarem com o dono certo.
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_BACKEND_USER}
+      MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD}
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FILE: /logs/backend.log
+      # Envio automático dos alertas das regras: ALERTAS_ENVIAR=sim (padrão: não).
+      # Canal: email (SMTP). Também usados pelo envio de TESTE.
+      ALERTAS_ENVIAR: ${ALERTAS_ENVIAR:-nao}
+      ALERTAS_CANAL: ${ALERTAS_CANAL:-email}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERTA_EMAIL_PARA: ${ALERTA_EMAIL_PARA:-}
+    volumes:
+      - ./logs:/logs
+    depends_on:
+      db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    # grafana/grafana-oss:11.3.0 + plugin Business Forms 6.3.1 (grafana/Dockerfile)
+    build: ./grafana
+    image: grafana:0.1.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?defina no .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina no .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_LANGUAGE: pt-BR
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/telemetria.json
+      # lidos pelo provisioning do datasource
+      PG_HOST: db
+      PG_SSLMODE: disable
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+      EVENTOS_DB_PASSWORD: ${EVENTOS_DB_PASSWORD}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"   # só para o próprio PC: http://localhost:3000
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mosquitto-data:
+    name: mosquitto-data
+  db-data:
+    name: db-data
+  grafana-data:
+    name: grafana-data
+
+networks:
+  default:
+    name: telemetria

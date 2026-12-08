@@ -1,0 +1,2508 @@
+{
+  "uid": "telemetria",
+  "title": "Telemetria (nó sensor)",
+  "tags": [
+    "telemetria"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Guia de leitura",
+      "type": "link",
+      "url": "/d/guia-telemetria",
+      "icon": "info",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "Valores esperados de cada painel e referências"
+    },
+    {
+      "title": "Registrar eventos",
+      "type": "link",
+      "url": "/d/registro",
+      "icon": "plus",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "Iniciar/encerrar impressão, abrir/fechar janela"
+    }
+  ],
+  "description": "Leituras do nó sensor (PMS5003ST + SGP41) gravadas pelo backend no TimescaleDB.",
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "name": "Impressões",
+        "enable": true,
+        "hide": false,
+        "iconColor": "#f2cc0c",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "timescaledb"
+        },
+        "target": {
+          "refId": "Anno",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT started_at AS time, coalesce(ended_at, now()) AS timeend,\n       'Impressão: ' || filament || coalesce(' (' || notes || ')', '')\n         || CASE WHEN ended_at IS NULL THEN ' - em andamento'\n                 WHEN ended_at > now() THEN ' - em andamento, término previsto às '\n                      || to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')\n                 ELSE '' END AS text,\n       filament AS tags\nFROM print_events\nWHERE started_at < $__timeTo() AND coalesce(ended_at, now()) > $__timeFrom()\nORDER BY started_at"
+        }
+      },
+      {
+        "name": "Reinícios do ESP32",
+        "enable": true,
+        "hide": false,
+        "iconColor": "#b877d9",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "timescaledb"
+        },
+        "target": {
+          "refId": "Boot",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT time - make_interval(secs => uptime_s) AS time,\n       'ESP32 reiniciado às ' || to_char((time - make_interval(secs => uptime_s)) AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI')\n         || ' (índice de VOC reaprende por horas)' AS text,\n       'reinício' AS tags\nFROM (SELECT time, uptime_s, lag(uptime_s) OVER (ORDER BY time) AS anterior\n      FROM readings\n      WHERE node_id = '$node' AND stream = 'bruto'\n        AND time BETWEEN $__timeFrom()::timestamptz - interval '1 hour' AND $__timeTo()::timestamptz) r\nWHERE uptime_s < anterior\nORDER BY 1"
+        }
+      },
+      {
+        "name": "Alertas",
+        "enable": true,
+        "hide": false,
+        "iconColor": "#e02f44",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "timescaledb"
+        },
+        "target": {
+          "refId": "Alert",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT a.time, coalesce(n.time, now()) AS timeend,\n       a.message || CASE WHEN n.time IS NULL THEN ' (ainda em alerta)' ELSE '' END\n         || CASE WHEN a.sent THEN '' ELSE ' [não enviado]' END AS text,\n       a.rule AS tags\nFROM alerts a\nLEFT JOIN LATERAL (SELECT time FROM alerts n\n                   WHERE n.node_id = a.node_id AND n.rule = a.rule\n                     AND n.state = 'normal' AND n.time > a.time\n                   ORDER BY n.time LIMIT 1) n ON true\nWHERE a.state = 'alerta' AND a.node_id = '$node'\n  AND a.time < $__timeTo() AND coalesce(n.time, now()) > $__timeFrom()\nORDER BY a.time"
+        }
+      },
+      {
+        "name": "Ventilação",
+        "enable": true,
+        "hide": false,
+        "iconColor": "#4fb3e8",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "timescaledb"
+        },
+        "target": {
+          "refId": "Vent",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT started_at AS time, coalesce(ended_at, now()) AS timeend,\n       'Ventilação (janela aberta)' || coalesce(': ' || notes, '')\n         || CASE WHEN ended_at IS NULL THEN ' - em andamento'\n                 WHEN ended_at > now() THEN ' - em andamento, fechamento previsto às '\n                      || to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')\n                 ELSE '' END AS text,\n       'ventilação' AS tags\nFROM ventilation_events\nWHERE started_at < $__timeTo() AND coalesce(ended_at, now()) > $__timeFrom()\nORDER BY started_at"
+        }
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "type": "query",
+        "name": "node",
+        "label": "Nó",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "timescaledb"
+        },
+        "query": "SELECT node_id FROM sensor_node ORDER BY (SELECT max(time) FROM readings r WHERE r.node_id = sensor_node.node_id) DESC NULLS LAST",
+        "definition": "SELECT node_id FROM sensor_node ORDER BY (SELECT max(time) FROM readings r WHERE r.node_id = sensor_node.node_id) DESC NULLS LAST",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false,
+        "sort": 0
+      },
+      {
+        "type": "custom",
+        "name": "modo",
+        "label": "Modo de envio",
+        "query": "bruto,deadband,sdt",
+        "current": {
+          "text": "bruto",
+          "value": "bruto",
+          "selected": true
+        },
+        "options": [
+          {
+            "text": "bruto",
+            "value": "bruto",
+            "selected": true
+          },
+          {
+            "text": "deadband",
+            "value": "deadband",
+            "selected": false
+          },
+          {
+            "text": "sdt",
+            "value": "sdt",
+            "selected": false
+          }
+        ],
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Agora",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Conexão",
+      "id": 2,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Último status publicado pelo nó (online ao conectar; offline pelo LWT do broker quando a conexão cai). Nos modos deadband e SDT, mostra o do nó físico (fluxo bruto).",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT status FROM device_status WHERE node_id = '$node' ORDER BY time DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "online": {
+                  "text": "Online",
+                  "color": "green",
+                  "index": 0
+                },
+                "offline": {
+                  "text": "Offline",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^status$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Última leitura há",
+      "id": 3,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Tempo desde a última leitura do fluxo bruto (a cada 10 s; acima de 30 s, leituras estão faltando). Nos modos deadband e SDT também mostra o fluxo bruto do mesmo nó, porque esses modos ficam minutos sem enviar de propósito.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT EXTRACT(EPOCH FROM now() - max(time)) AS idade FROM readings WHERE node_id = '$node' AND stream = 'bruto'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 120
+              }
+            ]
+          },
+          "unit": "s",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "IQAr (indicativo)",
+      "id": 4,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "IQAr (CONAMA 506/2024) calculado pelo firmware sobre a leitura instantânea de MP2,5 e MP10. O índice oficial usa médias de 24 h: este valor é só indicativo. Faixas: 0-40 Boa, 41-80 Moderada, 81-120 Ruim, 121-200 Muito Ruim, >200 Péssima.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT iqar AS \"IQAr\", CASE WHEN iqar IS NULL THEN 'Sem leitura do PMS' WHEN iqar <= 40 THEN 'N1 - Boa' WHEN iqar <= 80 THEN 'N2 - Moderada' WHEN iqar <= 120 THEN 'N3 - Ruim' WHEN iqar <= 200 THEN 'N4 - Muito Ruim' ELSE 'N5 - Péssima' END AS \"Classe\" FROM readings WHERE node_id = '$node' AND stream = '$modo' ORDER BY time DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 41
+              },
+              {
+                "color": "orange",
+                "value": 81
+              },
+              {
+                "color": "red",
+                "value": 121
+              },
+              {
+                "color": "purple",
+                "value": 201
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^IQAr$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Classe IQAr",
+      "id": 5,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Classe do IQAr indicativo (ver painel ao lado).",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT CASE WHEN iqar IS NULL THEN 'Sem leitura do PMS' WHEN iqar <= 40 THEN 'N1 - Boa' WHEN iqar <= 80 THEN 'N2 - Moderada' WHEN iqar <= 120 THEN 'N3 - Ruim' WHEN iqar <= 200 THEN 'N4 - Muito Ruim' ELSE 'N5 - Péssima' END AS classe FROM readings WHERE node_id = '$node' AND stream = '$modo' ORDER BY time DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^classe$/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "PM2,5",
+      "id": 6,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Última leitura de MP2,5 (condição atmosférica).",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT pm25 FROM readings WHERE node_id = '$node' AND stream = '$modo' ORDER BY time DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "unit": "suffix: µg/m³",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "HCHO",
+      "id": 7,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Última leitura de formaldeído do PMS5003ST. Laranja a partir de 0,1 mg/m³ e vermelho a partir de 2,3 mg/m³. Diretriz da OMS para ar interno (WHO guidelines for indoor air quality, 2010): 0,1 mg/m³ como média de qualquer período de 30 minutos. Aqui ela é comparada a uma leitura instantânea, só como alerta. Valor teto da NR-15 (Anexo 11, limite de tolerância ocupacional): 2,3 mg/m³ (1,6 ppm), que não pode ser excedido em nenhum momento da jornada. A faixa efetiva do PMS5003ST vai só até 1 mg/m³: leituras perto desse limite estão fora da faixa medida com confiança.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT hcho FROM readings WHERE node_id = '$node' AND stream = '$modo' ORDER BY time DESC LIMIT 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.1
+              },
+              {
+                "color": "red",
+                "value": 2.3
+              }
+            ]
+          },
+          "unit": "suffix: mg/m³",
+          "decimals": 3,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Partículas",
+      "id": 8,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Material particulado",
+      "id": 9,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Concentração mássica em condição atmosférica, média por intervalo do gráfico. O sensor mede partículas a partir de 0,3 µm (não conta partículas ultrafinas).",
+      "interval": "10s",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(pm1) AS \"PM1,0\", avg(pm25) AS \"PM2,5\", avg(pm10) AS \"PM10\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: µg/m³",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PM1,0"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PM2,5"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d95926"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "PM10"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "IQAr (indicativo)",
+      "id": 10,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "IQAr instantâneo calculado pelo firmware. Linhas tracejadas: limites das classes (40 Boa | 80 Moderada | 120 Ruim | 200 Muito Ruim). O oficial usa médias de 24 h.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(iqar) AS \"IQAr\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 0,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#8c8c8c",
+                "value": 40
+              },
+              {
+                "color": "#8c8c8c",
+                "value": 80
+              },
+              {
+                "color": "#8c8c8c",
+                "value": 120
+              },
+              {
+                "color": "#8c8c8c",
+                "value": 200
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IQAr"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Número de partículas > 0,3 µm",
+      "id": 11,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Concentração em NÚMERO (contagem), não em massa: quantas partículas com diâmetro acima de 0,3 µm há em cada cm³ de ar. Não é comparável aos µg/m³ do gráfico de material particulado (converter exigiria a distribuição de tamanhos e a densidade das partículas). Reage antes às partículas pequenas, típicas da impressão FDM. O sensor entrega a contagem por 0,1 L (100 cm³); o valor é dividido por 100.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(count_03um) / 100.0 AS \"> 0,3 µm\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: partículas/cm³",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 1,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "> 0,3 µm"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Gases",
+      "id": 12,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Formaldeído (HCHO) · NR-15: 2,3 mg/m³",
+      "id": 13,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Sonda eletroquímica do PMS5003ST (resolução 0,01 mg/m³). Linha tracejada laranja (na legenda): Diretriz da OMS para ar interno (WHO guidelines for indoor air quality, 2010): 0,1 mg/m³ como média de qualquer período de 30 minutos. O gráfico mostra médias por intervalo, não necessariamente de 30 min: um trecho acima da linha pede atenção, mas não comprova violação da diretriz. Valor teto da NR-15 (no título; linha tracejada vermelha): Valor teto da NR-15 (Anexo 11, limite de tolerância ocupacional): 2,3 mg/m³ (1,6 ppm), que não pode ser excedido em nenhum momento da jornada. A faixa efetiva do PMS5003ST vai só até 1 mg/m³: leituras perto desse limite estão fora da faixa medida com confiança. O eixo vai sempre até pelo menos 0,12 mg/m³, para a linha da OMS ficar visível, mas não é esticado até 2,3 mg/m³, para não achatar as leituras: a linha vermelha só aparece quando os valores se aproximam dela.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(hcho) AS \"HCHO\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeFrom()::timestamptz AS time, 0.1 AS \"OMS: 0,1 mg/m³ (média de 30 min)\"\nUNION ALL SELECT $__timeTo()::timestamptz, 0.1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: mg/m³",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "axisSoftMax": 0.12,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 3,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 2.3
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HCHO"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OMS: 0,1 mg/m³ (média de 30 min)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Índice de VOC (SGP41)",
+      "id": 14,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Índice de VOC do Sensirion Gas Index Algorithm (1 a 500). 100 (linha tracejada) = média recente do ambiente; acima disso, mais VOC que o normal. Índice agregado: não identifica compostos (ex.: estireno). Depois de cada reinício do ESP32 o algoritmo reaprende a referência: as primeiras horas não são confiáveis.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(voc_index) AS \"VOC\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 0,
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#8c8c8c",
+                "value": 100
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VOC"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Índice de NOx (SGP41)",
+      "id": 15,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Índice de NOx do Sensirion Gas Index Algorithm (1 a 500). 1 = ar limpo; sobe com gases oxidantes, típicos de combustão. Pouco relacionado à impressão FDM normal. Leva mais tempo que o VOC para estabilizar depois de cada reinício do ESP32.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(nox_index) AS \"NOx\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NOx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Ambiente",
+      "id": 16,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Temperatura",
+      "id": 17,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Sensor interno do PMS5003ST; também usado para compensar o SGP41. O eixo mostra pelo menos 3 °C, para variações de 0,1 °C não parecerem saltos.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 33
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH f AS (SELECT min(temperature) AS mn, max(temperature) AS mx\n           FROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'),\n     e AS (SELECT floor(((mn + mx) / 2 - greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS lo,\n                  ceil(((mn + mx) / 2 + greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS hi FROM f)\nSELECT $__timeGroupAlias(time, $__interval, NULL), avg(temperature) AS \"Temperatura\",\n       min(e.lo) AS escala_min, min(e.hi) AS escala_max\nFROM readings CROSS JOIN e WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Temperatura"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^escala_(min|max)$"
+            },
+            "properties": [
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "transparent"
+                }
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Umidade relativa",
+      "id": 18,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Sensor interno do PMS5003ST; também usado para compensar o SGP41. Eixo fixo de 0 a 100 %.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 33
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(humidity) AS \"Umidade\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 1,
+          "min": 0,
+          "max": 100
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Umidade"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Conexão",
+      "id": 19,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 40
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Recebimento no período",
+      "id": 20,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Leituras gravadas no período do gráfico sobre as esperadas (uma a cada 10 s), contando a partir da primeira leitura do dispositivo. Verde >= 98 %, laranja >= 90 %, vermelho abaixo disso. Firmwares anteriores ao ajuste de cadência publicavam a cada ~10,02 s e ficam um pouco abaixo de 100 %. Nos modos deadband e SDT, mostra o fluxo bruto do mesmo nó (saúde da conexão).",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 0,
+        "y": 41
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH periodo AS (\n  SELECT greatest($__timeFrom(), (SELECT min(time) FROM readings WHERE node_id = '$node' AND stream = 'bruto')) AS ini,\n         least($__timeTo(), now()) AS fim\n), contagem AS (\n  SELECT count(*) AS recebidas FROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = 'bruto'\n), esperado AS (\n  -- uma leitura a cada 10 s, contando a do início e a do fim do período\n  SELECT floor(extract(epoch FROM fim - ini) / 10)::bigint + 1 AS esperadas FROM periodo\n)\nSELECT least(100.0, 100.0 * recebidas / esperadas) AS \"Recebido\",\n       recebidas || ' de ' || esperadas || ' esperadas' AS \"Leituras\"\nFROM contagem, esperado"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 90
+              },
+              {
+                "color": "green",
+                "value": 98
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Leituras"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Mensagens no período",
+      "id": 21,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Mensagens gravadas no período para o dispositivo selecionado e quanto isso representa do envio periódico bruto do mesmo nó no mesmo período (100 % no próprio bruto). É a redução de volume medida pela Hipótese 1.",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 4,
+        "y": 41
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT count(*) FILTER (WHERE stream = '$modo') AS \"Mensagens\",\n       100.0 * count(*) FILTER (WHERE stream = '$modo')\n         / nullif(count(*) FILTER (WHERE stream = 'bruto'), 0) AS \"do bruto\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream IN ('$modo', 'bruto')"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Sem leitura",
+                  "index": 99
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "do bruto"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "state-timeline",
+      "title": "Disponibilidade",
+      "id": 22,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "interval": "2m",
+      "description": "Cada trecho é um intervalo do gráfico (no mínimo 2 min). OK: chegaram pelo menos 90 % das leituras esperadas (a folga absorve pequenos atrasos); Parcial: chegaram algumas; o intervalo em andamento fica em branco; Sem dados: nenhuma (nó desligado, sem Wi-Fi, broker ou backend fora do ar, ou PMS sem quadro válido). Nos modos deadband e SDT, mostra o fluxo bruto do mesmo nó.",
+      "gridPos": {
+        "h": 5,
+        "w": 16,
+        "x": 8,
+        "y": 41
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, 0),\n       -- intervalo ainda em andamento: fica em branco até fechar\n       CASE WHEN $__timeGroup(time, $__interval) + $__interval_ms * interval '1 millisecond' > now() THEN NULL\n            ELSE count(*) * 10000.0 / $__interval_ms END AS \"Disponibilidade\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = 'bruto'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Sem dados",
+                  "color": "red",
+                  "index": 0
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 1e-06,
+                "to": 0.9,
+                "result": {
+                  "text": "Parcial",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 0.9,
+                "to": 1000,
+                "result": {
+                  "text": "OK",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "auto",
+        "mergeValues": true,
+        "alignValue": "center",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Sinal Wi-Fi (RSSI)",
+      "id": 23,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Intensidade do sinal Wi-Fi medida pelo ESP32. Abaixo de cerca de -80 dBm a conexão fica instável.",
+      "interval": "10s",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 46
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(rssi) AS \"RSSI\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: dBm",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": 900000,
+            "axisBorderShow": false,
+            "gradientMode": "none",
+            "lineInterpolation": "linear"
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#3987e5"
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RSSI"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Eventos",
+      "id": 24,
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 53
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Impressões",
+      "id": 25,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Impressões registradas com tools/impressao.sh que tocam o período do dashboard (mais recentes primeiro). Picos: maior leitura do fluxo bruto do nó entre o início e o fim (ou agora, se em andamento). Janela aberta: minutos da impressão com ventilação registrada (diluição: picos menores).",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 54
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH e AS (\n  SELECT started_at AS ini, least(coalesce(ended_at, now()), now()) AS fim, ended_at, filament, notes\n  FROM print_events\n  WHERE started_at < $__timeTo() AND coalesce(ended_at, now()) > $__timeFrom())\nSELECT to_char(e.ini AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS \"Início\",\n       CASE WHEN e.ended_at IS NULL THEN 'em andamento'\n            WHEN e.ended_at > now() THEN to_char(e.ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' (previsto)'\n            ELSE to_char(e.ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') END AS \"Fim\",\n       floor(extract(epoch FROM e.fim - e.ini) / 3600)::int || 'h' || lpad((floor(extract(epoch FROM e.fim - e.ini) / 60)::int % 60)::text, 2, '0') AS \"Duração\",\n       e.filament AS \"Filamento\", coalesce(e.notes, '') AS \"Observação\",\n       r.pm25 AS \"Pico PM2,5\", r.hcho AS \"Pico HCHO\", r.voc AS \"VOC máx.\",\n       round(v.min) AS \"Janela aberta\"\nFROM e\nCROSS JOIN LATERAL (\n  SELECT max(pm25) AS pm25, max(hcho) AS hcho, max(voc_index) AS voc FROM readings\n  WHERE node_id = '$node' AND stream = 'bruto' AND time BETWEEN e.ini AND e.fim) r\nCROSS JOIN LATERAL (\n  SELECT coalesce(sum(extract(epoch FROM least(coalesce(ended_at, now()), e.fim) - greatest(started_at, e.ini))) / 60, 0) AS min\n  FROM ventilation_events WHERE started_at < e.fim AND coalesce(ended_at, now()) > e.ini) v\nORDER BY e.ini DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pico PM2,5"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: µg/m³"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pico HCHO"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: mg/m³"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VOC máx."
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Janela aberta"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: min"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Impressões: efeito nos sensores",
+      "id": 26,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Se a impressão aparece nos sensores que não se adaptam ao ambiente (o índice de VOC se adapta e fica instável depois de um reinício). Cada sinal é suavizado pela média de 5 min. Δ: pico durante a impressão (até 10 min depois do fim) menos a média dos 30 min anteriores; no sraw_voc, a queda (ele cai com mais VOC). z: Δ dividido pela oscilação normal desses 30 min. Há sinal quando z passa do limiar do sinal (contagem 12, PM2,5 3.7, sraw_voc 20.1, HCHO 3; medidos em janelas sem impressão, onde só ~5% passam). Forte = 2 ou mais sinais; fraco = 1. Tudo provisório; a análise completa é feita depois, sobre o fluxo bruto (pasta analise/), com os limiares recalculados com todos os dados.",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 62
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "WITH e AS (\n  SELECT started_at AS ini, least(coalesce(ended_at, now()), now()) AS fim, filament\n  FROM print_events\n  WHERE started_at < $__timeTo() AND coalesce(ended_at, now()) > $__timeFrom())\nSELECT to_char(e.ini AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS \"Início\", e.filament AS \"Filamento\",\n       (x_c.pmax - x_c.m) AS \"Δ contagem\", (CASE WHEN x_c.n >= 10 THEN (x_c.pmax - x_c.m) / greatest(coalesce(x_c.s, 0), 0.01) END) AS \"z contagem\",\n       (x_p.pmax - x_p.m) AS \"Δ PM2,5\", (CASE WHEN x_p.n >= 10 THEN (x_p.pmax - x_p.m) / greatest(coalesce(x_p.s, 0), 1) END) AS \"z PM2,5\",\n       (x_v.m - x_v.pmin) AS \"Δ sraw_voc\", (CASE WHEN x_v.n >= 10 THEN (x_v.m - x_v.pmin) / greatest(coalesce(x_v.s, 0), 1) END) AS \"z sraw_voc\",\n       (x_h.pmax - x_h.m) AS \"Δ HCHO\", (CASE WHEN x_h.n >= 10 THEN (x_h.pmax - x_h.m) / greatest(coalesce(x_h.s, 0), 0.001) END) AS \"z HCHO\",\n       CASE WHEN x_c.n IS NULL OR x_c.n < 10 THEN 'sem linha de base'\n            WHEN (CASE WHEN (CASE WHEN x_c.n >= 10 THEN (x_c.pmax - x_c.m) / greatest(coalesce(x_c.s, 0), 0.01) END) >= 12.0 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_p.n >= 10 THEN (x_p.pmax - x_p.m) / greatest(coalesce(x_p.s, 0), 1) END) >= 3.7 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_v.n >= 10 THEN (x_v.m - x_v.pmin) / greatest(coalesce(x_v.s, 0), 1) END) >= 20.1 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_h.n >= 10 THEN (x_h.pmax - x_h.m) / greatest(coalesce(x_h.s, 0), 0.001) END) >= 3.0 THEN 1 ELSE 0 END) >= 2 THEN 'forte'\n            WHEN (CASE WHEN (CASE WHEN x_c.n >= 10 THEN (x_c.pmax - x_c.m) / greatest(coalesce(x_c.s, 0), 0.01) END) >= 12.0 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_p.n >= 10 THEN (x_p.pmax - x_p.m) / greatest(coalesce(x_p.s, 0), 1) END) >= 3.7 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_v.n >= 10 THEN (x_v.m - x_v.pmin) / greatest(coalesce(x_v.s, 0), 1) END) >= 20.1 THEN 1 ELSE 0 END) + (CASE WHEN (CASE WHEN x_h.n >= 10 THEN (x_h.pmax - x_h.m) / greatest(coalesce(x_h.s, 0), 0.001) END) >= 3.0 THEN 1 ELSE 0 END) = 1 THEN 'fraco' ELSE 'não' END AS \"Resultado\",\n       concat_ws(', ', CASE WHEN (CASE WHEN x_c.n >= 10 THEN (x_c.pmax - x_c.m) / greatest(coalesce(x_c.s, 0), 0.01) END) >= 12.0 THEN 'contagem' END, CASE WHEN (CASE WHEN x_p.n >= 10 THEN (x_p.pmax - x_p.m) / greatest(coalesce(x_p.s, 0), 1) END) >= 3.7 THEN 'PM2,5' END, CASE WHEN (CASE WHEN x_v.n >= 10 THEN (x_v.m - x_v.pmin) / greatest(coalesce(x_v.s, 0), 1) END) >= 20.1 THEN 'sraw_voc' END, CASE WHEN (CASE WHEN x_h.n >= 10 THEN (x_h.pmax - x_h.m) / greatest(coalesce(x_h.s, 0), 0.001) END) >= 3.0 THEN 'HCHO' END) AS \"Sinais\"\nFROM e,\n  LATERAL (SELECT avg(v) FILTER (WHERE time < e.ini) AS m,\n          stddev_samp(v) FILTER (WHERE time < e.ini) AS s,\n          count(v) FILTER (WHERE time < e.ini) AS n,\n          max(v) FILTER (WHERE time >= e.ini) AS pmax, min(v) FILTER (WHERE time >= e.ini) AS pmin\n   FROM (SELECT time, avg(count_03um / 100.0) OVER (ORDER BY time RANGE BETWEEN interval '5 min' PRECEDING AND CURRENT ROW) AS v\n         FROM readings\n         WHERE node_id = '$node' AND stream = 'bruto' AND count_03um IS NOT NULL\n           AND time >= e.ini - interval '35 min'\n           AND time <= e.fim + interval '10 min') q\n   WHERE time >= e.ini - interval '30 min') x_c,\n  LATERAL (SELECT avg(v) FILTER (WHERE time < e.ini) AS m,\n          stddev_samp(v) FILTER (WHERE time < e.ini) AS s,\n          count(v) FILTER (WHERE time < e.ini) AS n,\n          max(v) FILTER (WHERE time >= e.ini) AS pmax, min(v) FILTER (WHERE time >= e.ini) AS pmin\n   FROM (SELECT time, avg(pm25) OVER (ORDER BY time RANGE BETWEEN interval '5 min' PRECEDING AND CURRENT ROW) AS v\n         FROM readings\n         WHERE node_id = '$node' AND stream = 'bruto' AND pm25 IS NOT NULL\n           AND time >= e.ini - interval '35 min'\n           AND time <= e.fim + interval '10 min') q\n   WHERE time >= e.ini - interval '30 min') x_p,\n  LATERAL (SELECT avg(v) FILTER (WHERE time < e.ini) AS m,\n          stddev_samp(v) FILTER (WHERE time < e.ini) AS s,\n          count(v) FILTER (WHERE time < e.ini) AS n,\n          max(v) FILTER (WHERE time >= e.ini) AS pmax, min(v) FILTER (WHERE time >= e.ini) AS pmin\n   FROM (SELECT time, avg(sraw_voc) OVER (ORDER BY time RANGE BETWEEN interval '5 min' PRECEDING AND CURRENT ROW) AS v\n         FROM readings\n         WHERE node_id = '$node' AND stream = 'bruto' AND sraw_voc IS NOT NULL\n           AND time >= e.ini - interval '35 min'\n           AND time <= e.fim + interval '10 min') q\n   WHERE time >= e.ini - interval '30 min') x_v,\n  LATERAL (SELECT avg(v) FILTER (WHERE time < e.ini) AS m,\n          stddev_samp(v) FILTER (WHERE time < e.ini) AS s,\n          count(v) FILTER (WHERE time < e.ini) AS n,\n          max(v) FILTER (WHERE time >= e.ini) AS pmax, min(v) FILTER (WHERE time >= e.ini) AS pmin\n   FROM (SELECT time, avg(hcho) OVER (ORDER BY time RANGE BETWEEN interval '5 min' PRECEDING AND CURRENT ROW) AS v\n         FROM readings\n         WHERE node_id = '$node' AND stream = 'bruto' AND hcho IS NOT NULL\n           AND time >= e.ini - interval '35 min'\n           AND time <= e.fim + interval '10 min') q\n   WHERE time >= e.ini - interval '30 min') x_h\nORDER BY e.ini DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Δ contagem"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: /cm³"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Δ PM2,5"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: µg/m³"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Δ sraw_voc"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix:  ticks"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Δ HCHO"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: mg/m³"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "z contagem"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "z PM2,5"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "z sraw_voc"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "z HCHO"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Ventilações",
+      "id": 27,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "description": "Ventilações (janela aberta) registradas com tools/ventilacao.sh que tocam o período do dashboard.",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 70
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS \"Início\",\n       CASE WHEN ended_at IS NULL THEN 'em andamento'\n            WHEN ended_at > now() THEN to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' (previsto)'\n            ELSE to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') END AS \"Fim\",\n       floor(extract(epoch FROM least(coalesce(ended_at, now()), now()) - started_at) / 3600)::int || 'h' || lpad((floor(extract(epoch FROM least(coalesce(ended_at, now()), now()) - started_at) / 60)::int % 60)::text, 2, '0') AS \"Duração\",\n       coalesce(notes, '') AS \"Observação\"\nFROM ventilation_events\nWHERE started_at < $__timeTo() AND coalesce(ended_at, now()) > $__timeFrom()\nORDER BY started_at DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "row",
+      "title": "Diagnóstico do sensor",
+      "id": 31,
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 76
+      },
+      "panels": [
+        {
+          "type": "timeseries",
+          "title": "SGP41: sinal bruto de VOC (sraw_voc)",
+          "id": 28,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "description": "Sinal bruto do sensor de óxido metálico do SGP41, em ticks (proporcional ao logaritmo da resistência; compensado em T/UR pelo chip). CAI quando há mais VOC. Não é concentração e o valor absoluto muda de sensor para sensor: compare só variações. Não se adapta ao ambiente, ao contrário do índice de VOC, então serve para separar um aumento real de gás de um efeito do algoritmo (por exemplo, nas horas seguintes a um reinício).",
+          "interval": "10s",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 77
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "timescaledb"
+              },
+              "editorMode": "code",
+              "format": "time_series",
+              "rawQuery": true,
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(sraw_voc) AS \"sraw_voc\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = 'bruto'\nGROUP BY 1 ORDER BY 1"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "spanNulls": 900000,
+                "axisBorderShow": false,
+                "gradientMode": "none",
+                "lineInterpolation": "linear"
+              },
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "#3987e5"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "sraw_voc"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#3987e5"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "SGP41: sinal bruto de NOx (sraw_nox)",
+          "id": 29,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "description": "Sinal bruto do sensor de NOx do SGP41, em ticks. SOBE com gases oxidantes (NO2, ozônio). Como o de VOC, não é concentração: compare só variações.",
+          "interval": "10s",
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 77
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "timescaledb"
+              },
+              "editorMode": "code",
+              "format": "time_series",
+              "rawQuery": true,
+              "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(sraw_nox) AS \"sraw_nox\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = 'bruto'\nGROUP BY 1 ORDER BY 1"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "none",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 0,
+                "showPoints": "never",
+                "spanNulls": 900000,
+                "axisBorderShow": false,
+                "gradientMode": "none",
+                "lineInterpolation": "linear"
+              },
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "#3987e5"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "sraw_nox"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#3987e5"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": false
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Tempo ligado do nó (uptime)",
+          "id": 30,
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "description": "Tempo desde o último boot do ESP32 (último valor recebido). Se for curto, o nó reiniciou há pouco (gravação, falta de energia, travamento): o índice de VOC ainda está reaprendendo a referência (o NOx, por mais tempo).",
+          "gridPos": {
+            "h": 4,
+            "w": 8,
+            "x": 0,
+            "y": 85
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "grafana-postgresql-datasource",
+                "uid": "timescaledb"
+              },
+              "editorMode": "code",
+              "format": "table",
+              "rawQuery": true,
+              "rawSql": "SELECT CASE WHEN s >= 86400 THEN s / 86400 || ' d ' || s % 86400 / 3600 || ' h'\n            WHEN s >= 3600 THEN s / 3600 || ' h ' || s % 3600 / 60 || ' min'\n            WHEN s >= 60 THEN s / 60 || ' min'\n            ELSE s || ' s' END AS ligado\nFROM (SELECT uptime_s::bigint AS s FROM readings WHERE node_id = '$node' AND stream = 'bruto' ORDER BY time DESC LIMIT 1) u"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              },
+              "mappings": [
+                {
+                  "type": "special",
+                  "options": {
+                    "match": "null",
+                    "result": {
+                      "text": "Sem leitura",
+                      "index": 99
+                    }
+                  }
+                }
+              ]
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "/^ligado$/",
+              "values": false
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "value",
+            "justifyMode": "center",
+            "orientation": "auto"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,630 @@
+{
+  "uid": "registro",
+  "title": "Registrar eventos",
+  "tags": [
+    "telemetria"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "10s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "description": "Formulários para registrar impressões e ventilações (mesmas regras dos scripts tools/impressao.sh e tools/ventilacao.sh).",
+  "links": [
+    {
+      "title": "Telemetria (nó sensor)",
+      "type": "link",
+      "url": "/d/telemetria",
+      "icon": "dashboard",
+      "targetBlank": false,
+      "keepTime": false,
+      "includeVars": false,
+      "asDropdown": false,
+      "tags": [],
+      "tooltip": "Voltar ao dashboard"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "volkovlabs-form-panel",
+      "title": "Iniciar impressão",
+      "id": 1,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eventos"
+      },
+      "description": "Registra o início de uma impressão (como tools/impressao.sh inicio). Com a duração do fatiador, o fim já fica registrado e não é preciso encerrar. Não aceita sobreposição com outra impressão.",
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "options": {
+        "layout": {
+          "variant": "single",
+          "orientation": "vertical",
+          "padding": 10,
+          "sections": []
+        },
+        "buttonGroup": {
+          "orientation": "left",
+          "size": "md"
+        },
+        "submit": {
+          "text": "Iniciar impressão",
+          "variant": "primary",
+          "icon": "play",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "reset": {
+          "variant": "hidden",
+          "text": "Limpar",
+          "icon": "process",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "resetAction": {
+          "mode": "initial",
+          "code": "",
+          "confirm": false,
+          "getPayload": "return {}",
+          "payload": {}
+        },
+        "saveDefault": {
+          "variant": "hidden",
+          "text": "Salvar",
+          "icon": "save"
+        },
+        "initial": {
+          "method": "-",
+          "code": "context.panel.enableSubmit();",
+          "contentType": "application/json",
+          "getPayload": "return {}",
+          "payload": {},
+          "payloadMode": "all",
+          "highlight": false,
+          "highlightColor": "red"
+        },
+        "update": {
+          "method": "datasource",
+          "datasource": "Eventos (escrita)",
+          "payloadMode": "custom",
+          "getPayload": "const v = {};\ncontext.panel.elements.forEach((e) => { v[e.id] = e.value; });\nconst txt = (x) => String(x === undefined || x === null ? '' : x).trim().replace(/'/g, \"''\");\nconst num = (x) => { const n = Math.round(Number(x)); return Number.isFinite(n) && n > 0 ? n : 0; };\nreturn {\n  filamento: txt(v.filamento),\n  obs: txt(v.obs),\n  ha: num(v.ha),\n  dur: num(v.horas) * 60 + num(v.minutos),\n};",
+          "payload": {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "eventos"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "WITH i AS (\n  INSERT INTO print_events (started_at, ended_at, filament, notes)\n  VALUES (now() - make_interval(mins => ${payload.ha}),\n          CASE WHEN ${payload.dur} > 0 THEN now() - make_interval(mins => ${payload.ha}) + make_interval(mins => ${payload.dur}) END,\n          NULLIF('${payload.filamento}', ''), NULLIF('${payload.obs}', ''))\n  RETURNING filament, started_at, ended_at)\nSELECT 'Impressão de ' || filament || ' iniciada às ' || to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')\n       || coalesce(', término previsto às ' || to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI'),\n                   ' (sem duração: encerre ao terminar)') AS msg\nFROM i"
+          },
+          "code": "const r = context.panel.response;\nconst err = (r && ((r.errors && r.errors[0] && r.errors[0].message) || (r.error && r.error.message))) || '';\nif (r && r.state === 'Done' && !err) {\n  let msg = 'Registrado.';\n  try { const f = r.data[0].fields[0]; msg = f.values.get ? f.values.get(0) : f.values[0]; } catch (e) {}\n  if (String(msg).startsWith('Nenhuma')) {\n    context.grafana.notifyError(['Iniciar impressão', msg]);\n  } else {\n    context.grafana.notifySuccess(['Iniciar impressão', msg]);\n  }\n  // atualiza as listas e o estado da janela\n  if (context.grafana.refresh) context.grafana.refresh();\n} else {\n  let m = err || (r && r.state) || 'erro desconhecido';\n  if (m.includes('no_overlap')) m = 'Sobrepõe outra impressão registrada. Encerre ou cancele a outra antes.';\n  else if (m.includes('one_open_idx')) m = 'Já há uma impressão em andamento. Encerre-a antes.';\n  else if (m.includes('filament')) m = 'Escolha ou digite o filamento.';\n  context.grafana.notifyError(['Iniciar impressão', m]);\n}",
+          "confirm": false,
+          "contentType": "application/json"
+        },
+        "updateEnabled": "manual",
+        "sync": true,
+        "elementValueChanged": "",
+        "confirmModal": {
+          "body": "Confirmar?",
+          "cancel": "Cancelar",
+          "confirm": "Confirmar",
+          "title": "Confirmar",
+          "columns": {
+            "include": [
+              "name",
+              "oldValue",
+              "newValue"
+            ],
+            "name": "Campo",
+            "newValue": "Novo",
+            "oldValue": "Antigo"
+          },
+          "elementDisplayMode": "modified"
+        },
+        "elements": [
+          {
+            "id": "filamento",
+            "uid": "filamento",
+            "title": "Filamento",
+            "type": "select",
+            "labelWidth": 20,
+            "allowCustomValue": true,
+            "value": "PLA",
+            "tooltip": "Escolha ou digite outro.",
+            "options": [
+              {
+                "id": "PLA",
+                "label": "PLA",
+                "value": "PLA"
+              },
+              {
+                "id": "PETG",
+                "label": "PETG",
+                "value": "PETG"
+              },
+              {
+                "id": "ABS",
+                "label": "ABS",
+                "value": "ABS"
+              },
+              {
+                "id": "ASA",
+                "label": "ASA",
+                "value": "ASA"
+              },
+              {
+                "id": "TPU",
+                "label": "TPU",
+                "value": "TPU"
+              }
+            ]
+          },
+          {
+            "id": "horas",
+            "uid": "horas",
+            "title": "Duração (h)",
+            "type": "number",
+            "labelWidth": 20,
+            "value": 0,
+            "tooltip": "Tempo informado pelo fatiador. 0 h e 0 min = sem duração (encerre depois)."
+          },
+          {
+            "id": "minutos",
+            "uid": "minutos",
+            "title": "Duração (min)",
+            "type": "number",
+            "labelWidth": 20,
+            "value": 0,
+            "tooltip": "Tempo informado pelo fatiador."
+          },
+          {
+            "id": "ha",
+            "uid": "ha",
+            "title": "Começou há (min)",
+            "type": "number",
+            "labelWidth": 20,
+            "value": 0,
+            "tooltip": "Esqueceu de registrar na hora? Informe há quantos minutos foi."
+          },
+          {
+            "id": "obs",
+            "uid": "obs",
+            "title": "Observação",
+            "type": "string",
+            "labelWidth": 20,
+            "value": "",
+            "tooltip": "Texto livre e opcional (peça, temperaturas, falhas...)."
+          }
+        ]
+      }
+    },
+    {
+      "type": "volkovlabs-form-panel",
+      "title": "Encerrar impressão",
+      "id": 2,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eventos"
+      },
+      "description": "Encerra a impressão em andamento agora (ou há N min), mesmo que ela tenha duração prevista: use quando parar antes (falha) ou quando foi iniciada sem duração. A observação é somada à existente.",
+      "gridPos": {
+        "h": 14,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "options": {
+        "layout": {
+          "variant": "single",
+          "orientation": "vertical",
+          "padding": 10,
+          "sections": []
+        },
+        "buttonGroup": {
+          "orientation": "left",
+          "size": "md"
+        },
+        "submit": {
+          "text": "Encerrar impressão",
+          "variant": "primary",
+          "icon": "square-shape",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "reset": {
+          "variant": "hidden",
+          "text": "Limpar",
+          "icon": "process",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "resetAction": {
+          "mode": "initial",
+          "code": "",
+          "confirm": false,
+          "getPayload": "return {}",
+          "payload": {}
+        },
+        "saveDefault": {
+          "variant": "hidden",
+          "text": "Salvar",
+          "icon": "save"
+        },
+        "initial": {
+          "method": "-",
+          "code": "context.panel.enableSubmit();",
+          "contentType": "application/json",
+          "getPayload": "return {}",
+          "payload": {},
+          "payloadMode": "all",
+          "highlight": false,
+          "highlightColor": "red"
+        },
+        "update": {
+          "method": "datasource",
+          "datasource": "Eventos (escrita)",
+          "payloadMode": "custom",
+          "getPayload": "const v = {};\ncontext.panel.elements.forEach((e) => { v[e.id] = e.value; });\nconst txt = (x) => String(x === undefined || x === null ? '' : x).trim().replace(/'/g, \"''\");\nconst num = (x) => { const n = Math.round(Number(x)); return Number.isFinite(n) && n > 0 ? n : 0; };\nreturn {\n  filamento: txt(v.filamento),\n  obs: txt(v.obs),\n  ha: num(v.ha),\n  dur: num(v.horas) * 60 + num(v.minutos),\n};",
+          "payload": {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "eventos"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "WITH alvo AS (\n  SELECT id FROM print_events WHERE ended_at IS NULL OR ended_at > now()\n  ORDER BY started_at DESC LIMIT 1\n), f AS (\n  UPDATE print_events p\n  SET ended_at = greatest(now() - make_interval(mins => ${payload.ha}), p.started_at + interval '1 second'),\n      notes = CASE WHEN '${payload.obs}' = '' THEN p.notes ELSE concat_ws(' | ', p.notes, '${payload.obs}') END\n  FROM alvo WHERE p.id = alvo.id\n  RETURNING p.filament, p.started_at, p.ended_at)\nSELECT CASE WHEN count(*) = 0 THEN 'Nenhuma impressão em andamento.'\n       ELSE 'Impressão de ' || min(filament) || ' encerrada, duração '\n            || floor(extract(epoch FROM max(ended_at - started_at)) / 3600)::int || 'h'\n            || lpad((floor(extract(epoch FROM max(ended_at - started_at)) / 60)::int % 60)::text, 2, '0') END AS msg\nFROM f"
+          },
+          "code": "const r = context.panel.response;\nconst err = (r && ((r.errors && r.errors[0] && r.errors[0].message) || (r.error && r.error.message))) || '';\nif (r && r.state === 'Done' && !err) {\n  let msg = 'Registrado.';\n  try { const f = r.data[0].fields[0]; msg = f.values.get ? f.values.get(0) : f.values[0]; } catch (e) {}\n  if (String(msg).startsWith('Nenhuma')) {\n    context.grafana.notifyError(['Encerrar impressão', msg]);\n  } else {\n    context.grafana.notifySuccess(['Encerrar impressão', msg]);\n  }\n  // atualiza as listas e o estado da janela\n  if (context.grafana.refresh) context.grafana.refresh();\n} else {\n  let m = err || (r && r.state) || 'erro desconhecido';\n  if (m.includes('no_overlap')) m = 'Sobrepõe outra impressão registrada. Encerre ou cancele a outra antes.';\n  else if (m.includes('one_open_idx')) m = 'Já há uma impressão em andamento. Encerre-a antes.';\n  else if (m.includes('filament')) m = 'Escolha ou digite o filamento.';\n  context.grafana.notifyError(['Encerrar impressão', m]);\n}",
+          "confirm": false,
+          "contentType": "application/json"
+        },
+        "updateEnabled": "manual",
+        "sync": true,
+        "elementValueChanged": "",
+        "confirmModal": {
+          "body": "Confirmar?",
+          "cancel": "Cancelar",
+          "confirm": "Confirmar",
+          "title": "Confirmar",
+          "columns": {
+            "include": [
+              "name",
+              "oldValue",
+              "newValue"
+            ],
+            "name": "Campo",
+            "newValue": "Novo",
+            "oldValue": "Antigo"
+          },
+          "elementDisplayMode": "modified"
+        },
+        "elements": [
+          {
+            "id": "ha",
+            "uid": "ha",
+            "title": "Terminou há (min)",
+            "type": "number",
+            "labelWidth": 20,
+            "value": 0,
+            "tooltip": "Se encerrou antes de registrar, informe há quantos minutos foi."
+          },
+          {
+            "id": "obs",
+            "uid": "obs",
+            "title": "Observação",
+            "type": "string",
+            "labelWidth": 20,
+            "value": "",
+            "tooltip": "Texto livre e opcional (peça, temperaturas, falhas...)."
+          }
+        ]
+      }
+    },
+    {
+      "type": "volkovlabs-form-panel",
+      "title": "Janela (ventilação)",
+      "id": 3,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "eventos"
+      },
+      "description": "Um botão só: se a janela está registrada como aberta, registra o fechamento; senão, registra a abertura (sem duração). O estado atual aparece ao lado.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "options": {
+        "layout": {
+          "variant": "single",
+          "orientation": "vertical",
+          "padding": 10,
+          "sections": []
+        },
+        "buttonGroup": {
+          "orientation": "left",
+          "size": "md"
+        },
+        "submit": {
+          "text": "Abrir / fechar janela",
+          "variant": "primary",
+          "icon": "exchange-alt",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "reset": {
+          "variant": "hidden",
+          "text": "Limpar",
+          "icon": "process",
+          "backgroundColor": "purple",
+          "foregroundColor": "yellow"
+        },
+        "resetAction": {
+          "mode": "initial",
+          "code": "",
+          "confirm": false,
+          "getPayload": "return {}",
+          "payload": {}
+        },
+        "saveDefault": {
+          "variant": "hidden",
+          "text": "Salvar",
+          "icon": "save"
+        },
+        "initial": {
+          "method": "-",
+          "code": "context.panel.enableSubmit();",
+          "contentType": "application/json",
+          "getPayload": "return {}",
+          "payload": {},
+          "payloadMode": "all",
+          "highlight": false,
+          "highlightColor": "red"
+        },
+        "update": {
+          "method": "datasource",
+          "datasource": "Eventos (escrita)",
+          "payloadMode": "custom",
+          "getPayload": "const v = {};\ncontext.panel.elements.forEach((e) => { v[e.id] = e.value; });\nconst txt = (x) => String(x === undefined || x === null ? '' : x).trim().replace(/'/g, \"''\");\nconst num = (x) => { const n = Math.round(Number(x)); return Number.isFinite(n) && n > 0 ? n : 0; };\nreturn {\n  filamento: txt(v.filamento),\n  obs: txt(v.obs),\n  ha: num(v.ha),\n  dur: num(v.horas) * 60 + num(v.minutos),\n};",
+          "payload": {
+            "refId": "A",
+            "datasource": {
+              "type": "grafana-postgresql-datasource",
+              "uid": "eventos"
+            },
+            "editorMode": "code",
+            "format": "table",
+            "rawQuery": true,
+            "rawSql": "WITH aberta AS (\n  SELECT id FROM ventilation_events WHERE ended_at IS NULL OR ended_at > now()\n  ORDER BY started_at DESC LIMIT 1\n), fecha AS (\n  UPDATE ventilation_events v\n  SET ended_at = greatest(now() - make_interval(mins => ${payload.ha}), v.started_at + interval '1 second'),\n      notes = CASE WHEN '${payload.obs}' = '' THEN v.notes ELSE concat_ws(' | ', v.notes, '${payload.obs}') END\n  FROM aberta WHERE v.id = aberta.id\n  RETURNING v.started_at, v.ended_at\n), abre AS (\n  INSERT INTO ventilation_events (started_at, notes)\n  SELECT now() - make_interval(mins => ${payload.ha}), NULLIF('${payload.obs}', '')\n  WHERE NOT EXISTS (SELECT 1 FROM aberta)\n  RETURNING started_at)\nSELECT coalesce(\n  (SELECT 'Janela fechada às ' || to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') || ', ficou aberta '\n          || floor(extract(epoch FROM ended_at - started_at) / 3600)::int || 'h'\n          || lpad((floor(extract(epoch FROM ended_at - started_at) / 60)::int % 60)::text, 2, '0') FROM fecha),\n  (SELECT 'Janela aberta às ' || to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') FROM abre)) AS msg"
+          },
+          "code": "const r = context.panel.response;\nconst err = (r && ((r.errors && r.errors[0] && r.errors[0].message) || (r.error && r.error.message))) || '';\nif (r && r.state === 'Done' && !err) {\n  let msg = 'Registrado.';\n  try { const f = r.data[0].fields[0]; msg = f.values.get ? f.values.get(0) : f.values[0]; } catch (e) {}\n  if (String(msg).startsWith('Nenhuma')) {\n    context.grafana.notifyError(['Janela (ventilação)', msg]);\n  } else {\n    context.grafana.notifySuccess(['Janela (ventilação)', msg]);\n  }\n  // atualiza as listas e o estado da janela\n  if (context.grafana.refresh) context.grafana.refresh();\n} else {\n  let m = err || (r && r.state) || 'erro desconhecido';\n  if (m.includes('no_overlap')) m = 'Sobrepõe outra ventilação registrada. Encerre ou cancele a outra antes.';\n  else if (m.includes('one_open_idx')) m = 'Já há uma ventilação em andamento. Encerre-a antes.';\n  else if (m.includes('filament')) m = 'Escolha ou digite o filamento.';\n  context.grafana.notifyError(['Janela (ventilação)', m]);\n}",
+          "confirm": false,
+          "contentType": "application/json"
+        },
+        "updateEnabled": "manual",
+        "sync": true,
+        "elementValueChanged": "",
+        "confirmModal": {
+          "body": "Confirmar?",
+          "cancel": "Cancelar",
+          "confirm": "Confirmar",
+          "title": "Confirmar",
+          "columns": {
+            "include": [
+              "name",
+              "oldValue",
+              "newValue"
+            ],
+            "name": "Campo",
+            "newValue": "Novo",
+            "oldValue": "Antigo"
+          },
+          "elementDisplayMode": "modified"
+        },
+        "elements": [
+          {
+            "id": "ha",
+            "uid": "ha",
+            "title": "Foi há (min)",
+            "type": "number",
+            "labelWidth": 20,
+            "value": 0,
+            "tooltip": "Esqueceu de registrar na hora? Informe há quantos minutos abriu ou fechou."
+          },
+          {
+            "id": "obs",
+            "uid": "obs",
+            "title": "Observação",
+            "type": "string",
+            "labelWidth": 20,
+            "value": "",
+            "tooltip": "Texto livre e opcional (quanto abriu, ventilador, o que fez antes...)."
+          }
+        ]
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Janela agora",
+      "id": 4,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(\n  (SELECT 'Aberta desde ' || to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI')\n          || coalesce(' (fecha às ' || to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'HH24:MI') || ')', '')\n   FROM ventilation_events WHERE ended_at IS NULL OR ended_at > now()\n   ORDER BY started_at DESC LIMIT 1),\n  'Fechada') AS estado"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "regex",
+              "options": {
+                "pattern": "^Aberta.*",
+                "result": {
+                  "color": "#4fb3e8",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^estado$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Últimas impressões",
+      "id": 5,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS \"Início\",\n       CASE WHEN ended_at IS NULL THEN 'em andamento'\n            WHEN ended_at > now() THEN to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' (previsto)'\n            ELSE to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') END AS \"Fim\",\n       filament AS \"Filamento\", coalesce(notes, '') AS \"Observação\"\nFROM print_events ORDER BY started_at DESC LIMIT 10"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "type": "table",
+      "title": "Últimas ventilações",
+      "id": 6,
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "timescaledb"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT to_char(started_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') AS \"Início\",\n       CASE WHEN ended_at IS NULL THEN 'em andamento'\n            WHEN ended_at > now() THEN to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') || ' (previsto)'\n            ELSE to_char(ended_at AT TIME ZONE 'America/Sao_Paulo', 'DD/MM HH24:MI') END AS \"Fim\",\n       coalesce(notes, '') AS \"Observação\"\nFROM ventilation_events ORDER BY started_at DESC LIMIT 10"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      }
+    }
+  ]
+}

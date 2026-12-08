@@ -1,0 +1,8 @@
+# Proxy HTTPS do Grafana na VM do Azure (docker-compose.azure.yml).
+# O Caddy pede e renova sozinho o certificado do Let's Encrypt para o nome DNS
+# da VM (GRAFANA_DOMINIO, ex.: tcc-telemetria.chilecentral.cloudapp.azure.com)
+# e redireciona http -> https.
+{$GRAFANA_DOMINIO} {
+	encode gzip
+	reverse_proxy grafana:3000
+}

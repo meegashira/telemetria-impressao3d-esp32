@@ -1,0 +1,119 @@
+# Sistema de telemetria na VM do Azure: broker MQTT, backend, Grafana e o
+# proxy HTTPS (Caddy). O banco NÃO roda aqui: é o Azure Database for
+# PostgreSQL Flexible Server (B1ms), acessado com SSL obrigatório.
+#
+# Na VM, a pasta ~/telemetria recebe os arquivos e o .env gerados por
+# infra/03-enviar-e-subir.sh, que também roda:
+#   docker compose -f docker-compose.azure.yml up -d --build
+#
+# Diferenças em relação ao docker-compose.yml (PC):
+#   - sem o serviço "db"; backend e Grafana apontam para PG_HOST com SSL;
+#   - Grafana só é acessível pelo Caddy (https://GRAFANA_DOMINIO), que obtém e
+#     renova sozinho o certificado gratuito do Let's Encrypt;
+#   - MQTT continua SEM TLS na porta 1883 (limitação conhecida).
+
+name: telemetria
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: mosquitto
+    entrypoint: ["/bin/sh", "/mosquitto/scripts/entrypoint.sh"]
+    environment:
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:?defina no .env}
+      MQTT_DEVICE_USER: ${MQTT_DEVICE_USER:?defina no .env}
+      MQTT_DEVICE_PASSWORD: ${MQTT_DEVICE_PASSWORD:?defina no .env}
+      MQTT_BACKEND_USER: ${MQTT_BACKEND_USER:?defina no .env}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:?defina no .env}
+    volumes:
+      - ./mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mqtt/entrypoint.sh:/mosquitto/scripts/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    ports:
+      - "1883:1883"   # aberta para a internet: o ESP32 conecta aqui (sem TLS por enquanto)
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: backend:0.1.0
+    container_name: backend
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_USER: ${MQTT_BACKEND_USER}
+      MQTT_PASSWORD: ${MQTT_BACKEND_PASSWORD}
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${PG_HOST:?defina no .env}:5432/${POSTGRES_DB}?sslmode=require
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOG_FILE: /logs/backend.log
+      ALERTAS_ENVIAR: ${ALERTAS_ENVIAR:-nao}
+      ALERTAS_CANAL: ${ALERTAS_CANAL:-email}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      ALERTA_EMAIL_PARA: ${ALERTA_EMAIL_PARA:-}
+    volumes:
+      - ./logs:/logs
+    depends_on:
+      mosquitto:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    build: ./grafana
+    image: grafana:0.1.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?defina no .env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina no .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_LANGUAGE: pt-BR
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/telemetria.json
+      # Atrás do Caddy (HTTPS): links e cookies com o endereço público.
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMINIO:?defina no .env}/
+      GF_SECURITY_COOKIE_SECURE: "true"
+      PG_HOST: ${PG_HOST}
+      PG_SSLMODE: require
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+      EVENTOS_DB_PASSWORD: ${EVENTOS_DB_PASSWORD}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    # Sem "ports": só o Caddy fala com o Grafana (rede interna do Compose).
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8.4
+    container_name: caddy
+    environment:
+      GRAFANA_DOMINIO: ${GRAFANA_DOMINIO}
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data        # certificados (não apagar: o Let's Encrypt limita emissões)
+      - caddy-config:/config
+    ports:
+      - "80:80"     # desafio do Let's Encrypt e redirecionamento para HTTPS
+      - "443:443"
+    depends_on:
+      - grafana
+    restart: unless-stopped
+
+volumes:
+  mosquitto-data:
+    name: mosquitto-data
+  grafana-data:
+    name: grafana-data
+  caddy-data:
+    name: caddy-data
+  caddy-config:
+    name: caddy-config
+
+networks:
+  default:
+    name: telemetria

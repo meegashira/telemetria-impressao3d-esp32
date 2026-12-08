@@ -1,0 +1,11 @@
+# Carrega os dashboards versionados em grafana/dashboards/ (JSON).
+apiVersion: 1
+
+providers:
+  - name: telemetria
+    folder: ""
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
