@@ -40,6 +40,17 @@ def row(title, y):
 # de deadband/SDT quebrava com o ar estável.
 SPAN_NULLS_MS = 15 * 60 * 1000
 
+# O deadband é desenhado em degraus: o receptor mantém o último valor recebido até
+# o próximo envio (é assim que as métricas de fidelidade o reconstroem). O estilo
+# da linha não pode depender de $modo, então os painéis que filtram pelo modo têm
+# duas consultas iguais com guardas opostas: A (bruto e SDT, linha reta entre os
+# pontos) e D (só deadband, "stepAfter"; B já é usada pela linha da OMS no HCHO). Só uma devolve dados por vez; nomes e
+# cores das séries não mudam.
+SO_DEADBAND = WHERE + " AND '$modo' = 'deadband'"
+SEM_DEADBAND = WHERE + " AND '$modo' <> 'deadband'"
+DEGRAUS = {"matcher": {"id": "byFrameRefID", "options": "D"},
+           "properties": [{"id": "custom.lineInterpolation", "value": "stepAfter"}]}
+
 def timeseries(title, sql, x, y, w, h, unit, series, description="", decimals=None,
                thresholds=None, draw="line", min_=None, interp="linear", soft_max=None):
     custom = {"drawStyle": draw, "lineWidth": 2, "fillOpacity": 0 if draw == "line" else 80,
@@ -53,12 +64,16 @@ def timeseries(title, sql, x, y, w, h, unit, series, description="", decimals=No
     if thresholds:
         defaults["thresholds"] = {"mode": "absolute", "steps": thresholds}
         custom["thresholdsStyle"] = {"mode": "dashed"}
+    targets, overrides = [target(sql)], [override(n, c) for n, c in series]
+    if WHERE in sql:  # painel que segue o modo escolhido: deadband em degraus
+        targets = [target(sql.replace(WHERE, SEM_DEADBAND), ref="A"),
+                   target(sql.replace(WHERE, SO_DEADBAND), ref="D")]
+        overrides.append(DEGRAUS)
     p = {"type": "timeseries", "title": title, "id": nid(), "datasource": DS,
          "description": description, "interval": "10s",
          "gridPos": {"h": h, "w": w, "x": x, "y": y},
-         "targets": [target(sql)],
-         "fieldConfig": {"defaults": defaults,
-                         "overrides": [override(n, c) for n, c in series]},
+         "targets": targets,
+         "fieldConfig": {"defaults": defaults, "overrides": overrides},
          "options": {"legend": {"displayMode": "list", "placement": "bottom",
                                 "showLegend": len(series) >= 2},
                      "tooltip": {"mode": "multi", "sort": "none"}}}

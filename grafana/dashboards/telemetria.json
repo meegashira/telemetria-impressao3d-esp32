@@ -727,7 +727,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(pm1) AS \"PM1,0\", avg(pm25) AS \"PM2,5\", avg(pm10) AS \"PM10\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(pm1) AS \"PM1,0\", avg(pm25) AS \"PM2,5\", avg(pm10) AS \"PM10\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(pm1) AS \"PM1,0\", avg(pm25) AS \"PM2,5\", avg(pm10) AS \"PM10\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -795,6 +806,18 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
           }
         ]
       },
@@ -836,7 +859,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(iqar) AS \"IQAr\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(iqar) AS \"IQAr\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(iqar) AS \"IQAr\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -902,6 +936,18 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
           }
         ]
       },
@@ -943,7 +989,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(count_03um) / 100.0 AS \"> 0,3 µm\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(count_03um) / 100.0 AS \"> 0,3 µm\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(count_03um) / 100.0 AS \"> 0,3 µm\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -979,6 +1036,18 @@
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
               }
             ]
           }
@@ -1035,7 +1104,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(hcho) AS \"HCHO\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(hcho) AS \"HCHO\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(hcho) AS \"HCHO\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         },
         {
           "refId": "B",
@@ -1130,6 +1210,18 @@
                 "value": 1
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
           }
         ]
       },
@@ -1171,7 +1263,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(voc_index) AS \"VOC\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(voc_index) AS \"VOC\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(voc_index) AS \"VOC\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1225,6 +1328,18 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
           }
         ]
       },
@@ -1266,7 +1381,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(nox_index) AS \"NOx\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(nox_index) AS \"NOx\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(nox_index) AS \"NOx\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1302,6 +1428,18 @@
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
               }
             ]
           }
@@ -1358,7 +1496,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "WITH f AS (SELECT min(temperature) AS mn, max(temperature) AS mx\n           FROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'),\n     e AS (SELECT floor(((mn + mx) / 2 - greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS lo,\n                  ceil(((mn + mx) / 2 + greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS hi FROM f)\nSELECT $__timeGroupAlias(time, $__interval, NULL), avg(temperature) AS \"Temperatura\",\n       min(e.lo) AS escala_min, min(e.hi) AS escala_max\nFROM readings CROSS JOIN e WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "WITH f AS (SELECT min(temperature) AS mn, max(temperature) AS mx\n           FROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'),\n     e AS (SELECT floor(((mn + mx) / 2 - greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS lo,\n                  ceil(((mn + mx) / 2 + greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS hi FROM f)\nSELECT $__timeGroupAlias(time, $__interval, NULL), avg(temperature) AS \"Temperatura\",\n       min(e.lo) AS escala_min, min(e.hi) AS escala_max\nFROM readings CROSS JOIN e WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "WITH f AS (SELECT min(temperature) AS mn, max(temperature) AS mx\n           FROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'),\n     e AS (SELECT floor(((mn + mx) / 2 - greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS lo,\n                  ceil(((mn + mx) / 2 + greatest(1.5, (mx - mn) / 2)) * 2) / 2 AS hi FROM f)\nSELECT $__timeGroupAlias(time, $__interval, NULL), avg(temperature) AS \"Temperatura\",\n       min(e.lo) AS escala_min, min(e.hi) AS escala_max\nFROM readings CROSS JOIN e WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1393,6 +1542,18 @@
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
               }
             ]
           },
@@ -1463,7 +1624,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(humidity) AS \"Umidade\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(humidity) AS \"Umidade\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(humidity) AS \"Umidade\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1500,6 +1672,18 @@
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
               }
             ]
           }
@@ -1847,7 +2031,18 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(rssi) AS \"RSSI\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo'\nGROUP BY 1 ORDER BY 1"
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(rssi) AS \"RSSI\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' <> 'deadband'\nGROUP BY 1 ORDER BY 1"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "timescaledb"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT $__timeGroupAlias(time, $__interval, NULL), avg(rssi) AS \"RSSI\"\nFROM readings WHERE $__timeFilter(time) AND node_id = '$node' AND stream = '$modo' AND '$modo' = 'deadband'\nGROUP BY 1 ORDER BY 1"
         }
       ],
       "fieldConfig": {
@@ -1882,6 +2077,18 @@
                   "mode": "fixed",
                   "fixedColor": "#3987e5"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
               }
             ]
           }
